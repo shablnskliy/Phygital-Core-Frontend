@@ -1,145 +1,103 @@
+import { api, tokenStore } from "@/shared/api";
+import { mapUser, type UserDto } from "@/entities/platform/api/mappers";
+
 import type { AuthUser, RegisterPayload, ProfilePatch } from "../model/auth-types";
 
-const BASE_URL = "https://phygitalcore.ru/api/v1"; // Обновили путь на v1
+type AuthResponse = { token: string; expiresAt?: string; user: UserDto };
+type RegisterResponse = { token?: string; user: UserDto; requiresVerification: boolean };
 
-const getToken = () => localStorage.getItem("jwt_token");
-const setToken = (token: string) => localStorage.setItem("jwt_token", token);
-const removeToken = () => localStorage.removeItem("jwt_token");
+const toAuthUser = (dto: UserDto): AuthUser => ({
+  ...mapUser(dto),
+  avatar: dto.avatar ?? "",
+  bio: dto.bio ?? "",
+});
 
-// Вспомогательная функция для безопасного чтения ошибок
-async function handleError(response: Response, defaultMessage: string) {
-  const text = await response.text();
-  try {
-    if (text) {
-      const error = JSON.parse(text);
-      throw new Error(error.message || defaultMessage);
-    }
-  } catch (e) {
-    // Если это не JSON, просто выкидываем дефолтную ошибку
-  }
-  throw new Error(`${defaultMessage} (Код: ${response.status})`);
-}
+export type RegisterResult = { user: AuthUser; requiresVerification: boolean };
 
 export const authService = {
   async login(email: string, password: string): Promise<AuthUser> {
-    const response = await fetch(`${BASE_URL}/auth/login`, {
+    const data = await api<AuthResponse>("/auth/login", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ email, password }),
+      auth: false,
+      body: { email, password },
     });
-
-    if (!response.ok) {
-      await handleError(response, "Неверный email или пароль");
-    }
-
-    const data = await response.json();
-    setToken(data.token);
-    return data.user;
+    tokenStore.set(data.token);
+    return toAuthUser(data.user);
   },
 
-  async register(payload: RegisterPayload): Promise<AuthUser> {
-    const response = await fetch(`${BASE_URL}/auth/register`, {
+  async register(payload: RegisterPayload): Promise<RegisterResult> {
+    const data = await api<RegisterResponse>("/auth/register", {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
+      auth: false,
+      body: payload,
     });
+    if (data.token) tokenStore.set(data.token);
+    return {
+      user: toAuthUser(data.user),
+      requiresVerification: Boolean(data.requiresVerification),
+    };
+  },
 
-    if (!response.ok) {
-      await handleError(response, "Ошибка регистрации");
-    }
+  async verifyEmail(email: string, code: string): Promise<AuthUser> {
+    const data = await api<AuthResponse>("/auth/verify-email", {
+      method: "POST",
+      auth: false,
+      body: { email, code },
+    });
+    tokenStore.set(data.token);
+    return toAuthUser(data.user);
+  },
 
-    const data = await response.json();
-    setToken(data.token);
-    return data.user;
+  async resendCode(email: string, purpose: "verify_email" | "reset_password"): Promise<void> {
+    await api("/auth/resend-code", { method: "POST", auth: false, body: { email, purpose } });
+  },
+
+  async requestPasswordReset(email: string): Promise<void> {
+    await api("/auth/forgot-password", { method: "POST", auth: false, body: { email } });
+  },
+
+  async resetPassword(email: string, code: string, newPassword: string): Promise<void> {
+    await api("/auth/reset-password", {
+      method: "POST",
+      auth: false,
+      body: { email, code, newPassword },
+    });
   },
 
   async getCurrentUser(): Promise<AuthUser | null> {
-    const token = getToken();
-    if (!token) return null;
-
-    const response = await fetch(`${BASE_URL}/auth/me`, {
-      headers: { Authorization: `Bearer ${token}` },
-    });
-
-    if (!response.ok) {
-      removeToken();
+    if (!tokenStore.get()) return null;
+    try {
+      const dto = await api<UserDto>("/auth/me");
+      return toAuthUser(dto);
+    } catch {
+      tokenStore.clear();
       return null;
     }
-    return response.json();
   },
 
   async logout(): Promise<void> {
-    removeToken();
-  },
-
-  // Заглушки для админских методов (чтобы TypeScript не ругался,
-  // так как реальная логика теперь в userActions.ts)
-  async adminCreateAccount(payload: RegisterPayload): Promise<AuthUser> {
-    throw new Error("Используйте панель администратора");
-  },
-  async adminUpdateAccount(userId: string, patch: Partial<AuthUser>): Promise<AuthUser> {
-    throw new Error("Используйте панель администратора");
-  },
-  async adminResetPassword(user: AuthUser): Promise<void> {
-    throw new Error("Используйте панель администратора");
-  },
-  async adminDeleteAccount(userId: string): Promise<void> {
-    throw new Error("Используйте панель администратора");
-  },
-  async updateProfile(userId: string, patch: ProfilePatch): Promise<AuthUser> {
-    const response = await fetch(`${BASE_URL}/auth/me`, {
-      method: "PUT",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${getToken()}`,
-      },
-      body: JSON.stringify(patch),
-    });
-
-    if (!response.ok) {
-      const text = await response.text();
-      try {
-        if (text) {
-          const error = JSON.parse(text);
-          throw new Error(error.message || "Ошибка сохранения профиля");
-        }
-      } catch (e) {
-        /* ignore */
-      }
-      throw new Error(`Ошибка сервера (${response.status})`);
+    try {
+      await api("/auth/logout", { method: "POST" });
+    } catch {
+      /* сессия всё равно очищается локально */
     }
-
-    return response.json();
+    tokenStore.clear();
   },
+
+  async updateProfile(_userId: string, patch: ProfilePatch): Promise<AuthUser> {
+    const dto = await api<UserDto>("/auth/me", { method: "PATCH", body: patch });
+    return toAuthUser(dto);
+  },
+
   async changePassword(
-    userId: string,
+    _userId: string,
     currentPassword: string,
     nextPassword: string,
   ): Promise<void> {
-    const response = await fetch(`${BASE_URL}/auth/change-password`, {
+    const data = await api<AuthResponse>("/auth/change-password", {
       method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        Authorization: `Bearer ${getToken()}`,
-      },
-      body: JSON.stringify({
-        currentPassword: currentPassword,
-        newPassword: nextPassword,
-      }),
+      body: { currentPassword, newPassword: nextPassword },
     });
-
-    if (!response.ok) {
-      // Безопасное чтение ошибки (как мы делали для логина)
-      const text = await response.text();
-      try {
-        if (text) {
-          const error = JSON.parse(text);
-          throw new Error(error.message || "Ошибка смены пароля");
-        }
-      } catch (e) {
-        /* ignore */
-      }
-      throw new Error(`Ошибка сервера (${response.status})`);
-    }
+    if (data?.token) tokenStore.set(data.token);
   },
 };

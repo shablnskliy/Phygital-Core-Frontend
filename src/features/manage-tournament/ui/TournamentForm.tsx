@@ -33,6 +33,9 @@ export function TournamentForm({
     [shortDescription, setShortDescription] = useState(tournament?.shortDescription ?? ""),
     [fullDescription, setFullDescription] = useState(tournament?.description ?? ""),
     [city, setCity] = useState(tournament?.city ?? ""),
+    [discipline, setDiscipline] = useState(tournament?.discipline || "Фиджитал-спорт"),
+    [teamSize, setTeamSize] = useState(String(tournament?.teamSize ?? 5)),
+    [maxTeams, setMaxTeams] = useState(String(tournament?.maxTeams ?? 16)),
     [venue, setVenue] = useState(
       initialVenue ?? (tournament?.venue?.trim() || "Площадка уточняется"),
     ),
@@ -41,7 +44,6 @@ export function TournamentForm({
     [endDate, setEndDate] = useState(initialEnd.slice(0, 10)),
     [endTime, setEndTime] = useState(initialEnd.slice(11, 16)),
     [showStartTime, setShowStartTime] = useState(true),
-    [showEndDate, setShowEndDate] = useState(true),
     [showEndTime, setShowEndTime] = useState(true),
     [imageName, setImageName] = useState(tournament?.imageName ?? ""),
     [preview, setPreview] = useState(tournament?.imageUrl ?? ""),
@@ -89,19 +91,28 @@ export function TournamentForm({
       return;
     }
 
-    // Обязательна только дата начала. Если время не указано, ставим 00:00
     if (!startDate) {
       setError("Укажите дату начала");
       return;
     }
+    if (!endDate) {
+      setError("Укажите дату окончания");
+      return;
+    }
     const startAt = `${startDate}T${startTime || "00:00"}`;
-
-    // Дата окончания необязательна. Если указана, склеиваем с временем (или 23:59)
-    const endAt = endDate ? `${endDate}T${endTime || "23:59"}` : null;
-
-    // Проверка на хронологию, только если endAt указан
-    if (endAt && new Date(endAt) <= new Date(startAt)) {
+    const endAt = `${endDate}T${endTime || "23:59"}`;
+    if (new Date(endAt) <= new Date(startAt)) {
       setError("Дата и время окончания должны быть позднее начала");
+      return;
+    }
+    const size = Number(teamSize);
+    const limit = Number(maxTeams);
+    if (!Number.isInteger(size) || size < 1) {
+      setError("Размер команды должен быть положительным числом");
+      return;
+    }
+    if (!Number.isInteger(limit) || limit < 1) {
+      setError("Лимит команд должен быть положительным числом");
       return;
     }
 
@@ -118,7 +129,10 @@ export function TournamentForm({
         fullDescription,
         city,
         startAt,
-        endAt: endAt as any, // Приводим тип, чтобы TS не ругался на null
+        endAt,
+        discipline,
+        teamSize: size,
+        maxTeams: limit,
         imageName,
         imageUrl: preview,
       },
@@ -186,6 +200,57 @@ export function TournamentForm({
           </span>
           <input value={city} onChange={(event) => setCity(event.target.value)} required />
         </label>
+        <label>
+          <span>
+            Дисциплина <b className="required">*</b>
+          </span>
+          <select
+            value={discipline}
+            onChange={(event) => setDiscipline(event.target.value)}
+            required
+          >
+            {[
+              "Фиджитал-спорт",
+              "Киберспорт",
+              "Фиджитал-баскетбол",
+              "Фиджитал-футбол",
+              "Гонки",
+              "VR",
+            ].map((item) => (
+              <option key={item} value={item}>
+                {item}
+              </option>
+            ))}
+          </select>
+        </label>
+        <div className="form-split">
+          <label>
+            <span>
+              Размер команды <b className="required">*</b>
+            </span>
+            <input
+              type="number"
+              min={1}
+              max={100}
+              value={teamSize}
+              onChange={(event) => setTeamSize(event.target.value)}
+              required
+            />
+          </label>
+          <label>
+            <span>
+              Лимит команд <b className="required">*</b>
+            </span>
+            <input
+              type="number"
+              min={1}
+              max={10000}
+              value={maxTeams}
+              onChange={(event) => setMaxTeams(event.target.value)}
+              required
+            />
+          </label>
+        </div>
         {tournament && (
           <label>
             <span>
@@ -278,71 +343,48 @@ export function TournamentForm({
               <Plus /> Добавить время начала
             </button>
           )}
-          {showEndDate ? (
+          <label>
+            <span>
+              Дата окончания <b className="required">*</b>
+            </span>
+            <input
+              type="date"
+              value={endDate}
+              onChange={(event) => setEndDate(event.target.value)}
+              required
+            />
+          </label>
+          {showEndTime ? (
             <label className="optional-field">
               <span>
-                Дата окончания{" "}
+                Время окончания{" "}
                 <button
                   type="button"
                   onClick={() => {
-                    setShowEndDate(false);
                     setShowEndTime(false);
-                    setEndDate("");
                     setEndTime("");
                   }}
-                  aria-label="Удалить дату окончания"
+                  aria-label="Удалить время окончания"
                 >
                   <X />
                 </button>
               </span>
               {/* Убрали required */}
               <input
-                type="date"
-                value={endDate}
-                onChange={(event) => setEndDate(event.target.value)}
+                type="time"
+                value={endTime}
+                onChange={(event) => setEndTime(event.target.value)}
               />
             </label>
           ) : (
             <button
               type="button"
               className="secondary add-optional"
-              onClick={() => setShowEndDate(true)}
+              onClick={() => setShowEndTime(true)}
             >
-              <Plus /> Добавить дату окончания
+              <Plus /> Добавить время окончания
             </button>
           )}
-          {showEndDate &&
-            (showEndTime ? (
-              <label className="optional-field">
-                <span>
-                  Время окончания{" "}
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setShowEndTime(false);
-                      setEndTime("");
-                    }}
-                    aria-label="Удалить время окончания"
-                  >
-                    <X />
-                  </button>
-                </span>
-                {/* Убрали required */}
-                <input
-                  type="time"
-                  value={endTime}
-                  onChange={(event) => setEndTime(event.target.value)}
-                />
-              </label>
-            ) : (
-              <button
-                type="button"
-                className="secondary add-optional"
-                onClick={() => setShowEndTime(true)}
-              >
-                <Plus /> Добавить время окончания
-              </button>
-            ))}
         </div>
         <ActionError message={error || saveError} />
         <div className="form-actions">

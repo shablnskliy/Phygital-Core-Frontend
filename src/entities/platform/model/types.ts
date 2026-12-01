@@ -33,6 +33,11 @@ export interface TournamentDraft {
   imageUrl?: string;
   startAt: string;
   endAt?: string;
+  discipline?: string;
+  format?: string;
+  venue?: string;
+  teamSize?: number;
+  maxTeams?: number;
 }
 export interface PlatformActions {
   state: PlatformState;

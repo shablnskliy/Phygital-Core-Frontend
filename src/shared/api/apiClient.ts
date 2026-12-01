@@ -13,7 +13,7 @@ export const apiClient = {
     return res.json();
   },
 
-  async post(endpoint: string, body: any) {
+  async post(endpoint: string, body: unknown) {
     const token = localStorage.getItem("jwt_token");
     const res = await fetch(`${BASE_URL}${endpoint}`, {
       method: "POST",
@@ -24,7 +24,7 @@ export const apiClient = {
       body: JSON.stringify(body),
     });
     if (!res.ok) {
-      const errorData = await res.json().catch(() => ({}));
+      const errorData = (await res.json().catch(() => ({}))) as { message?: string };
       throw new Error(errorData.message || `Ошибка запроса: ${res.status}`);
     }
     return res.json();

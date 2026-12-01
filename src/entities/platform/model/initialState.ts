@@ -1,16 +1,12 @@
-import { users as seedUsers } from "@/entities/user/@x/platform";
-import { teams as seedTeams } from "@/entities/team/@x/platform";
-import { tournaments as seedTournaments } from "@/entities/tournament/@x/platform";
-import { tournamentApplications as seedTournamentApplications } from "@/entities/tournament-application/@x/platform";
-import { logs as seedLogs } from "@/entities/admin-log/@x/platform";
 import { type PlatformState } from "./types";
 
+// Состояние загружается с сервера в PlatformProvider; демо-массивы больше не используются.
 export const initialState: PlatformState = {
-  users: seedUsers,
-  teams: seedTeams,
-  tournaments: seedTournaments,
-  tournamentApplications: seedTournamentApplications,
-  logs: seedLogs,
+  users: [],
+  teams: [],
+  tournaments: [],
+  tournamentApplications: [],
+  logs: [],
   invitations: [],
   notifications: [],
   feedback: [],

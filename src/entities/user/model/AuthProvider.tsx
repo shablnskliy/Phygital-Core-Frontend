@@ -1,13 +1,19 @@
 "use client";
 
 import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { authService } from "../api/authService";
+import { authService, type RegisterResult } from "../api/authService";
 import { type AuthUser, type ProfilePatch, type RegisterPayload } from "./auth-types";
+
+type ResetPurpose = "verify_email" | "reset_password";
 interface AuthContextValue {
   user: AuthUser | null;
   status: "loading" | "authenticated" | "guest";
   login(email: string, password: string): Promise<AuthUser>;
-  register(payload: RegisterPayload): Promise<AuthUser>;
+  register(payload: RegisterPayload): Promise<RegisterResult>;
+  verifyEmail(email: string, code: string): Promise<AuthUser>;
+  resendCode(email: string, purpose: ResetPurpose): Promise<void>;
+  requestPasswordReset(email: string): Promise<void>;
+  resetPassword(email: string, code: string, newPassword: string): Promise<void>;
   logout(): Promise<void>;
   updateProfile(patch: ProfilePatch): Promise<AuthUser>;
   changePassword(currentPassword: string, nextPassword: string): Promise<void>;
@@ -51,11 +57,23 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         return current;
       },
       async register(payload) {
-        const current = await authService.register(payload);
+        const result = await authService.register(payload);
+        if (!result.requiresVerification) {
+          setUser(result.user);
+          setStatus("authenticated");
+        }
+        return result;
+      },
+      async verifyEmail(email, code) {
+        const current = await authService.verifyEmail(email, code);
         setUser(current);
         setStatus("authenticated");
         return current;
       },
+      resendCode: (email, purpose) => authService.resendCode(email, purpose),
+      requestPasswordReset: (email) => authService.requestPasswordReset(email),
+      resetPassword: (email, code, newPassword) =>
+        authService.resetPassword(email, code, newPassword),
       async logout() {
         await authService.logout();
         setUser(null);

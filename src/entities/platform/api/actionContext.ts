@@ -12,6 +12,7 @@ export function createActionContext(
   accountService: typeof authService,
   mutate: (change: (previous: PlatformState) => PlatformState) => Promise<void>,
   setStorageError: (message: string) => void = () => {},
+  refresh: () => Promise<void> = async () => {},
 ) {
   const requireAdmin = () => {
     if (signedInUser?.role !== "ADMIN")
@@ -95,6 +96,7 @@ export function createActionContext(
     accountService,
     mutate,
     setStorageError,
+    refresh,
     requireAdmin,
     withLog,
     commitAdmin,

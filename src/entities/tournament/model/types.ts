@@ -14,4 +14,7 @@ export interface Tournament {
   rules: string[];
   imageName?: string;
   imageUrl?: string;
+  teamSize?: number;
+  maxTeams?: number;
+  status?: "UPCOMING" | "ONGOING" | "FINISHED";
 }

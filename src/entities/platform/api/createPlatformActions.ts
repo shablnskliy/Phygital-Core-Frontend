@@ -14,8 +14,16 @@ export function createPlatformActions(
   accountService: typeof authService,
   mutate: (change: (previous: PlatformState) => PlatformState) => Promise<void>,
   setStorageError: (message: string) => void = () => {},
+  refresh: () => Promise<void> = async () => {},
 ): PlatformActions {
-  const context = createActionContext(state, signedInUser, accountService, mutate, setStorageError);
+  const context = createActionContext(
+    state,
+    signedInUser,
+    accountService,
+    mutate,
+    setStorageError,
+    refresh,
+  );
   return {
     state,
     ...createUserActions(context),
